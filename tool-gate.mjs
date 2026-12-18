@@ -35,12 +35,12 @@ export const GATE_TOOL = 'dev_tool_search'
 
 /**
  * 固定工具组（v3.1.0）。组只做「从实际可见目录里挑名字」的展开，不授予任何
- * 权限，也不会解锁 ctx.tools.schemas(exec.agent) 里不存在的工具。
+ * 权限，也不会解锁 当前作用域里不存在的工具。
  */
 export const TOOL_GROUPS = Object.freeze({
   office: {
-    description: '办公文档 office_*（Word / Excel / PowerPoint 的打开、读取、编辑、渲染、保存）',
-    match: (name) => name.startsWith('office_'),
+    description: '办公文档 office_* / document_*（先用 skill_load 加载 office）',
+    match: (name) => name.startsWith('office_') || name.startsWith('document_'),
   },
   'repo-files': {
     description: '仓库文件 ops_inspect_local_file / ops_grep / ops_glob / ops_replace / ops_write_file / ops_edit_file / ops_diff / ops_stat / ops_copy / ops_move / ops_remove',
@@ -124,13 +124,13 @@ export const DEFAULT_RESIDENT_TOOLS = [
   // shell 三通道（Windows: Git Bash / PowerShell 7 / WSL bash；Linux: bash）
   'gitbash', 'pwsh', 'bash', 'ops_bash',
   // 文件与图像
-  'read', 'write', 'edit', 'str_replace_editor', 'read_image',
+  'read', 'write', 'edit', 'apply_patch', 'str_replace_editor', 'read_image',
   // 搜索
   'grep', 'glob', 'web_search',
   // 任务与交付
   'todo_write', 'delivery_check', 'dev_router_status', 'env_probe',
   // 技能（本包 skill-search.mjs 提供）
-  'skill_search', 'skill_load',
+  'skill_search', 'skill_load', 'list_subagent_models',
   // 记忆检索（OpenViking MCP）
   'mcp__openviking__read', 'mcp__openviking__search',
   // 交互
@@ -145,7 +145,7 @@ export const DEFAULT_RESIDENT_TOOLS = [
 
 /** 模型看得到的「已有什么 / 还能解锁什么」索引，避免它拿 bash 硬凑。 */
 const UNLOCKABLE_INDEX = [
-  '办公文档 — office_* （Word / Excel / PowerPoint 的打开、读取、编辑、渲染、保存）',
+  '办公文档 — office_* / document_* （Word / Excel / PowerPoint 的打开、读取、编辑、渲染、保存）',
   '记忆写入 — mcp__openviking__* 除 read/search 外的全部（remember、edit、write、add_resource、find、tree、forget…）',
   '仓库文件工具 — ops_* （inspect_local_file、grep、glob、replace、write_file、edit_file、diff、stat、copy、move、remove）',
   '多代理 — spawn_teammate / team_task_* / wait_agent / interrupt_agent',
@@ -157,21 +157,23 @@ const UNLOCKABLE_INDEX = [
   '图像生成 — codex_image_generate',
   '外部连接器 — chatgpt_connectors_*',
   '计划模式 — exit_plan_mode',
-  '其它 — working_directory / sidebar_open / free_search_test / video_search / domain_search / research / multi_search / advanced_search / cache_search / platform_search / weather / strategy…',
+  '其它 — enter_worktree / exit_worktree / sidebar_open / free_search_test / video_search / domain_search / research / multi_search / advanced_search / cache_search / platform_search / weather / strategy…',
 ]
 
 /** 所有接受的配置键（其它键视为拼写错误）。 */
 const ALLOWED_KEYS = new Set(['mode', 'residentTools', 'includeSubagents', 'maxSearchResults'])
 
 /** 模块级运行态：describeGate 给同包其它插件读状态用。 */
+const catalogs = new WeakMap()
+export function rememberCatalog(agent, list) { catalogs.set(agent, list) }
+
 const runtime = {
   mounted: false,
   mode: 'full',
   /** 会话级模式覆盖（v3.2.0）：不同会话可以各跑 progressive / full。 */
   modeBySession: new WeakMap(),
   resident: new Set(),
-  state: new Map(),
-  gateCalls: new Map(),
+  state: new WeakMap(),
   includeSubagents: false,
   /** 运行期切档后的通知钩子（apply 时挂上），通知失败不影响切档本身。 */
   onModeChange: undefined,
@@ -205,7 +207,7 @@ export function setGateMode(mode, options) {
     changed = runtime.mode !== mode
     runtime.mode = mode
   }
-  if (changed && typeof runtime.onModeChange === 'function') {
+  if (changed && !options?.silent && typeof runtime.onModeChange === 'function') {
     try {
       runtime.onModeChange(mode)
     } catch {
@@ -223,8 +225,8 @@ export function setGateMode(mode, options) {
 export function filterGateDefinitions(agent, definitions) {
   if (!runtime.mounted || currentGateMode(agent?.session) !== 'progressive' || !agent?.session) return definitions
   if (!runtime.includeSubagents && (agent.session.header?.delegationDepth ?? 0) > 0) return definitions
-  const keep = new Set([...runtime.resident, ...entryFor(agent.session).unlocked])
-  return definitions.filter(tool => keep.has(tool.name))
+  const { unlocked } = entryFor(agent.session)
+  return definitions.filter(tool => runtime.resident.has(tool.name) || unlocked.has(tool.name))
 }
 
 /** Called by effort preflight after presentation changes, before schema collection. */
@@ -355,29 +357,15 @@ function normalizeGateEvent(event) {
 }
 
 function sessionEvents(session) {
-  if (Array.isArray(session?.events)) return session.events.map(normalizeGateEvent)
+  if (Array.isArray(session?.events)) return session.events
   if (typeof session?.snapshotEvents === 'function') {
     try {
-      return session.snapshotEvents().map(normalizeGateEvent)
+      return session.snapshotEvents()
     } catch {
       return []
     }
   }
   return []
-}
-
-/** 本会话里所有 dev_tool_search tool/call，按 callId 配对。 */
-function gateCallsForSession(session) {
-  const calls = new Map()
-  const live = runtime.gateCalls.get(session?.id)
-  if (live !== undefined) {
-    for (const [callId, call] of live) calls.set(callId, call)
-  }
-  for (const event of sessionEvents(session)) {
-    const call = gateCallFromEvent(event)
-    if (call?.callId !== undefined) calls.set(call.callId, call)
-  }
-  return calls
 }
 
 /** 从一条与 gate 调用配对的成功 result 里取真实 accepted 精确名。 */
@@ -394,25 +382,29 @@ function acceptedFromPairedResult(event) {
   return acceptedFromGateText(event)
 }
 
-function scanSession(session) {
-  const unlocked = new Set()
-  const calls = gateCallsForSession(session)
-  if (calls.size === 0) return { unlocked }
-  for (const event of sessionEvents(session)) {
-    if (event?.type !== 'tool/result') continue
-    const callId = event.data?.message?.toolCallId
-    if (typeof callId !== 'string' || !calls.has(callId)) continue
-    for (const name of acceptedFromPairedResult(event)) unlocked.add(name)
+// Fold only committed pairs, in order. Unrelated results never trigger history scans.
+function observeGate(entry, event) {
+  if (event?.type === 'tool/call') {
+    const call = gateCallFromEvent(event)
+    if (call?.callId) entry.pending.add(call.callId)
+    return
   }
-  return { unlocked }
+  const id = event?.data?.message?.toolCallId
+  if (event?.type !== 'tool/result' || !id || !entry.pending.delete(id)) return
+  for (const name of acceptedFromPairedResult(event)) entry.unlocked.add(name)
+}
+function scanSession(session) {
+  const entry = { unlocked: new Set(), pending: new Set() }
+  for (const event of sessionEvents(session)) observeGate(entry, normalizeGateEvent(event))
+  return entry
 }
 
 /** 取（或懒建）某会话的门控状态。 */
 function entryFor(session) {
-  let entry = runtime.state.get(session.id)
+  let entry = runtime.state.get(session)
   if (entry === undefined) {
     entry = scanSession(session)
-    runtime.state.set(session.id, entry)
+    runtime.state.set(session, entry)
   }
   return entry
 }
@@ -427,7 +419,7 @@ export function describeGate(agent) {
   const mode = currentGateMode(session)
   if (mode === 'full') return 'full (all registered tools visible)'
   if (session === undefined) return `progressive (no session; resident=${runtime.resident.size})`
-  const entry = runtime.state.get(session.id) ?? scanSession(session)
+  const entry = entryFor(session)
   return `progressive (resident=${runtime.resident.size}, unlocked=${entry.unlocked.size}, gate=${GATE_TOOL})`
 }
 
@@ -522,28 +514,10 @@ export function apply(ctx, config) {
   ctx.on('session/event', (session, event) => {
     event = normalizeGateEvent(event)
     if (session === undefined || session.id === undefined || event === undefined) return
-    if (event.type === 'tool/call') {
-      const call = gateCallFromEvent(event)
-      if (call?.callId !== undefined) {
-        let calls = runtime.gateCalls.get(session.id)
-        if (calls === undefined) {
-          calls = new Map()
-          runtime.gateCalls.set(session.id, calls)
-        }
-        calls.set(call.callId, call)
-      }
-      return
-    }
-    if (event.type !== 'tool/result') return
-    const callId = event.data?.message?.toolCallId
-    if (typeof callId !== 'string') return
-    // Pair with THIS session's dev_tool_search call. A result from any other
-    // tool is ignored even when it carries meta.gate or the success wording.
-    if (!gateCallsForSession(session).has(callId)) return
-    const accepted = acceptedFromPairedResult(event)
-    if (accepted.length === 0) return
-    const entry = entryFor(session)
-    for (const toolName of accepted) entry.unlocked.add(toolName)
+    if (event.type !== 'tool/call' && event.type !== 'tool/result') return
+    if (event.type === 'tool/call' && event.data?.name !== GATE_TOOL) return
+    if (event.type === 'tool/result' && !runtime.state.has(session)) return
+    observeGate(entryFor(session), event)
   })
 
   // PTC SDK and execution share official per-agent restrictions. Discovery
@@ -562,6 +536,7 @@ export function apply(ctx, config) {
     return mask
   }
   function discoverySchemas(agent) {
+    if (typeof ctx.tools.setRoot === 'function') return catalogs.get(agent)?.(agent) ?? []
     const mask = liftMask(agent)
     try { return ctx.tools.schemas(agent) ?? [] }
     finally {
@@ -601,7 +576,7 @@ export function apply(ctx, config) {
   // Native post-filter only; PTC registry state is already aligned above.
   // v3.2.0：监听器始终注册，模式在每次组装时按会话读取（currentGateMode），
   // 因此 effort-policy 可以在运行期（下一轮）切档，不必重装插件。
-  ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
+  if (typeof ctx.tools.setRoot !== 'function') ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
     const assembled = await next()
     const gatedSession = context?.agent?.session
     if (currentGateMode(gatedSession) !== 'progressive') return assembled
@@ -704,7 +679,7 @@ export function apply(ctx, config) {
           const shown = ranked.slice(0, maxSearchResults)
           lines.push(`匹配工具（${shown.length}${ranked.length > shown.length ? ` / ${ranked.length}` : ''}）：`)
           for (const { schema } of shown) {
-            const locked = currentGateMode(session) !== 'full' && schema.name !== 'run_code' && !runtime.resident.has(schema.name) && !(session !== undefined && (runtime.state.get(session.id)?.unlocked.has(schema.name) ?? false))
+            const locked = currentGateMode(session) !== 'full' && schema.name !== 'run_code' && !runtime.resident.has(schema.name) && !(session !== undefined && (runtime.state.get(session)?.unlocked.has(schema.name) ?? false))
             const description = String(schema.description ?? '').split('\n')[0].slice(0, 90)
             lines.push(`- ${schema.name}${locked ? ' [未解锁]' : ''}：${description}`)
           }
@@ -713,7 +688,7 @@ export function apply(ctx, config) {
       }
 
       if (requestedNames.length === 0 && requestedGroups.length === 0 && query.length === 0) {
-        const unlocked = session !== undefined ? (runtime.state.get(session.id)?.unlocked.size ?? 0) : 0
+        const unlocked = session !== undefined ? (runtime.state.get(session)?.unlocked.size ?? 0) : 0
         const gateMode = currentGateMode(session)
         lines.push(`门控模式：${gateMode}`)
         lines.push(`常驻：${runtime.resident.size} 个；已解锁：${unlocked} 个；目录总数：${schemas.length} 个`)

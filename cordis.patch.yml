@@ -37,7 +37,7 @@
       config:
         id: big-fat-whale-maid-adaptive
         name: 'DS女仆长模式'
-        description: '思考强度三档联动工具面：low 保持 native 呈现 + 常驻核心按需解锁（dev_tool_search 支持 search/toolNames/groups），high 切 PTC 程序化调用并保留按需解锁，max 再全量开放并注入不限量预算提示（失败自动回落 native）；系统提示词要求以中文进行思考、主动汇报进度、遇阻立即报告；每轮保留缓存环境简报与当前请求模型/档位；最近真实用户请求路由（react/spec/consult/weak）；基础交付文件与证据检查；Git Bash 优先、PowerShell 7 优先验证绑定、无 7 才回退默认 PowerShell；安全工作目录、统一 shell 路由与精简鲸鱼娘女仆长人设。'
+        description: '思考强度三档联动工具面：low 保持 native 呈现 + 常驻核心按需解锁（dev_tool_search 支持 search/toolNames/groups），high 切 PTC 程序化调用并保留按需解锁，max 再全量开放并注入不限量预算提示（无 PTC 运行时回落 native）；系统提示词要求以中文进行思考、主动汇报进度、遇阻立即报告；每轮保留缓存环境简报与当前请求模型/档位；最近真实用户请求路由（react/spec/consult/weak）；基础交付文件与证据检查；Git Bash 优先、PowerShell 7 优先验证绑定、无 7 才回退默认 PowerShell；安全工作目录、统一 shell 路由与精简鲸鱼娘女仆长人设。'
         order: 26
         plugins:
           # ── task-mode routing + delivery gate ────────────────────────────
@@ -158,17 +158,20 @@
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
 
-          # Deliberately absent on Windows: the packaged ripgrep runs on the
-          # Windows host and cannot open Linux paths.
           - id: tool-fs-search
             name: '@deepseek-ai/dsh-tool-fs-search'
-            disabled: !!js process.platform === 'win32'
             config:
               sampleOverCapGlobResults: false
 
           # ── background jobs ─────────────────────────────────────────────
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
+
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+
+          - id: tool-document
+            name: '@deepseek-ai/dsh-tool-document'
 
           # ── skills ──────────────────────────────────────────────────────
           - id: skill-filesystem
@@ -255,15 +258,14 @@
                 config:
                   provider: spawn
                   toolName: subagent
-                  modelSelectionSettings: true
-                  backgroundMode: continuable
+                  modelSelection: true
+                  modelDiscovery: true
 
               - id: tool-subagent-fork
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
                   provider: fork
                   toolName: subagent_fork
-                  backgroundMode: continuable
 
               # 启用全部工具：包括产品型子代理 codex 与 claude-code。
               - id: tool-subagent-codex
@@ -271,7 +273,6 @@
                 config:
                   provider: codex
                   toolName: subagent_codex
-                  enableRunInBackground: false
                   maxDepth: provider-managed
 
               - id: tool-subagent-claude-code
@@ -279,7 +280,6 @@
                 config:
                   provider: claude-code
                   toolName: subagent_claude_code
-                  enableRunInBackground: false
                   maxDepth: provider-managed
 
               # dsh 0.1.7 renamed the workflow engine row: the old
@@ -334,12 +334,12 @@
           #   medium/high/xhigh   → high  ：PTC 呈现（只有 run_code 直调）+ progressive
           #   max/ultra           → max   ：PTC 呈现 + 全量工具 + 不限量预算提示
           # 呈现按 agent scope 声明（一个会话一份，互不干扰）；中途改档下一轮生效；
-          # PTC 运行时缺失或声明失败时自动回落 native，绝不阻断会话。
+          # PTC 运行时缺失回落 native；注册冲突显式报错。
           - id: effort-policy
             name: dsh-preset-big-fat-whale-maid-adaptive/effort-policy.mjs
             config:
               defaultBand: auto
-              # 子代理继承父作用域的呈现，不再单独声明，避免同链重复切换。
+              # 不对委派的子代理强制 PTC，工具门控由上方配置单独决定。
               includeSubagents: false
               budgetPrompt: true
 

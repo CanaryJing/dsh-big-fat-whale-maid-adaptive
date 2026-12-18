@@ -8,7 +8,7 @@ import { apply as gateApply, GATE_TOOL } from '../tool-gate.mjs'
 import * as effortPolicy from '../effort-policy.mjs'
 
 const anchor = process.env.DSH_TEST_ANCHOR
-const skip = !anchor && 'needs DSH_TEST_ANCHOR'
+const skip = !anchor || !createRequire(resolve(anchor, 'package.json'))('@deepseek-ai/dsh-tools').ToolsService.prototype.setExecutor
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 const definition = name => ({
   name, description: name, parameters: { type: 'object', properties: {} },

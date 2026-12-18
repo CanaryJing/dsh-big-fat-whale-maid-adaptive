@@ -1,3 +1,4 @@
+import { sessionDirectory } from './session-directory.mjs'
 /**
  * Environment awareness and host shell tools for the whale-maid preset.
  * Cached host facts are contributed as a system section on EVERY request;
@@ -22,7 +23,7 @@ const execFileAsync = promisify(execFile)
 export const name = 'whale-maid-env-probe'
 
 /** 工具注册需要 tools；pwsh-linux 工具执行与冒烟测试需要 subprocess。 */
-export const inject = ['tools', 'subprocess', 'systemPrompt']
+export const inject = ['workingDirectory', 'tools', 'subprocess', 'systemPrompt']
 
 const UNC_HOSTS = ['wsl.localhost', 'wsl$']
 const LXSS_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss'
@@ -501,7 +502,7 @@ const textOutput = {
 
 // ── 插件主体 ───────────────────────────────────────────────────────────────
 
-export function apply(ctx, config) {
+export const apply = (ctx, config) => {
   const source = config === undefined || config === null ? {} : config
   const probeTimeoutMs =
     Number.isSafeInteger(source.probeTimeoutMs) && source.probeTimeoutMs > 0
@@ -512,7 +513,7 @@ export function apply(ctx, config) {
   // 与 agent.cordis.yml 中 `/[\\/]wsl-/.test(baseUrl)` 自禁用用的是同一判定。
   const isWslVariant = typeof ctx.baseUrl === 'string' && /[\\/]wsl-/.test(ctx.baseUrl)
 
-  // 挂载后异步探测一次：不阻塞启动；简报注入与 pwsh 注册都会等待它完成。
+  // 只进行一次有超时的并行探测；挂载完成时首轮 ToolStep 必须能看到 Shell。
   let resolvedSnapshot = undefined
   const probePromise = probeStatic(probeTimeoutMs, source)
     .then((value) => {
@@ -563,7 +564,7 @@ export function apply(ctx, config) {
     getSnapshot: () => resolvedSnapshot,
     ready: probePromise,
     describe: (snapshot, { agent }) => buildBrief(
-      snapshot, agent.session?.header?.cwd ?? process.cwd(), isWslVariant,
+      snapshot, sessionDirectory(ctx, agent.session, false) ?? '[unavailable]', isWslVariant,
     ),
   })
 
@@ -581,7 +582,7 @@ export function apply(ctx, config) {
       output: textOutput,
       async execute(_args, exec) {
         const fresh = await refresh()
-        const cwd = exec?.agent?.session?.header?.cwd ?? process.cwd()
+        const cwd = sessionDirectory(ctx, exec?.agent?.session) ?? process.cwd()
         const smokeTimeout = Math.max(probeTimeoutMs, 15000)
         const [bashTest, gitbashTest, pwshTest] = await Promise.all([
           smokeBash(fresh, smokeTimeout),
@@ -635,7 +636,7 @@ export function apply(ctx, config) {
       }),
       output: textOutput,
       async execute(args, exec) {
-        const workdir = resolveWorkdir(args.workdir, exec?.agent?.session?.header?.cwd)
+        const workdir = resolveWorkdir(args.workdir, sessionDirectory(ctx, exec?.agent?.session))
         const plan = gitbashWorkdirPlan(workdir, snap.wsl?.defaultDistro)
         // A launcher cwd is not the execution directory: cd -- <quoted target>
         // must succeed before any caller command is allowed to run.
@@ -711,7 +712,7 @@ export function apply(ctx, config) {
       }),
       output: textOutput,
       async execute(args, exec) {
-        const workdir = resolveWorkdir(args.workdir, exec?.agent?.session?.header?.cwd)
+        const workdir = resolveWorkdir(args.workdir, sessionDirectory(ctx, exec?.agent?.session))
         const { cwd: windowsCwd } = pwshWorkdirPlan(workdir, {
           platform: snap.platform,
           windowsInterop: /\.exe$/i.test(pwshArgv[0]),
@@ -751,4 +752,6 @@ export function apply(ctx, config) {
       },
     })
   })
+  // Both registration callbacks were attached to this promise before this return.
+  return probePromise.then(() => undefined)
 }

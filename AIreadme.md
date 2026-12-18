@@ -6,7 +6,7 @@
 
 当前权威文件是 `package.json` + `cordis.patch.yml`。整个包必须一起安装，本地插件通过包内子路径解析。不要挑选几个 `.mjs` 复制到旧 `.agent-presets` 目录，不要改旧 `agent.cordis.yml` / `preset.yml` 来配置现版。
 
-DSH 官方插件、工具服务、模型提供者由宿主提供。本版在 DSH 0.2.2-rc.1 验证（`engines.dsh` 声明 `>=0.2.2-rc.1 <0.3.0-0`；0.2.1 及更早请用 v3.2.2）。Windows 的 Git Bash 和 PowerShell 均在母系统执行；WSL Bash 为独立的 Linux 执行世界。没有 WSL 不影响其他工具。
+DSH 官方插件、工具服务、模型提供者由宿主提供。本版要求 DSH ^0.3.0-rc.2，0.2.2 请保留 v3.2.4。Windows 的 Git Bash 和 PowerShell 均在母系统执行；WSL Bash 为独立的 Linux 执行世界。没有 WSL 不影响其他工具。
 
 ## 2. 备份与安装
 
@@ -55,7 +55,7 @@ config:
 8. 门控生效（v3.0.0 起，v3.1.0 扩展）：新会话首轮只看到常驻核心 + `dev_tool_search`；`query` 搜索、`toolNames` 精确名或 `groups` 组解锁后**下一次请求**可见；组只展开当前目录且不越 scope。解锁恢复只接受与本会话 `dev_tool_search` callId 配对成功的 result；其它工具文本/meta、伪造 gate 名、没有 result 的中断调用保持锁定。没有 `agent.session` 时执行返回 `accepted: []`。`dev_router_status` 的 `toolCatalog=progressive (...)` 与之一致。临时回退可把 `tool-gate` 的 `mode` 改成 `full`。
 9. 路由生效：最近一条真实用户请求决定模式；插件/自动通知/记忆包装不计，多段 `Current runtime context` 整块剥离；明确问句（如何/为什么/how/what）进入 consult，即使含 fix/build；「只做这个错误的修复」「修复这个错误，不要改其他文件」仍是 spec；`继续/好的/可以` 沿用上一实质任务；「解释/评审/只读/先给计划」进入 consult，「实现/修复」仍进入 react/spec；无可靠意图显示 weak。
 10. `delivery_check` 行为已收紧：相对路径只按原生绝对会话 cwd 解析；普通可读非空文件；文本严格 UTF-8；图片/PDF/ZIP 基础格式检查与 central directory 边界；证据 item 必须有 kind/label/result 与本地 target（file/page/image/run/test）；page/image 需人工 `reviewed:true` 且 target 必须是签名有效的图片；图片/PDF/docx/pptx 页面交付至少要一项这样的视觉证据，xlsx 只需数据/测试证据。PASS 只代表基础检查。
-11. 档位生效（v3.2.4 的 0.2.2 执行器适配）：`dev_router_status` 报告档位、呈现与解锁策略。low＝native＋progressive，high＝PTC＋progressive，max＝PTC＋full；原有 effort 归一规则不变。使用 agent scope 稳定执行器，在 prompt variable 中于当前快照对齐，首轮即可出现 `run_code`。SDK 与程序绑定共用门控快照，同一程序解锁不改变当前绑定，下一请求可用。初始化失败显式报错，不静默回落。可用 `DSH_MAID_EFFORT=low|high|max` 手动锁定复现。
+11. 档位生效（v3.3.0 的 0.3 根注册表适配）：`dev_router_status` 报告档位、呈现与解锁策略。low＝native＋progressive，high＝PTC＋progressive，max＝PTC＋full；原有 effort 归一规则不变。使用预设作用域内的根注册表，按 Agent 在 ToolStep 捕获时选档，首轮即可出现 `run_code`。SDK 与程序绑定共用门控快照，同一程序解锁不改变当前绑定，下一请求可用。初始化失败显式报错，不静默回落。可用 `DSH_MAID_EFFORT=low|high|max` 手动锁定复现。
 12. 全局汇报纪律（v3.2.0 起）：persona 前缀含 `Report progress actively` 与 `Report problems immediately` 两条（任何档位都生效），后者带中文提示「遇到问题立刻汇报，不要闷头重试」。
 13. 当前会话未重启时明确说明“磁盘已更新，运行中实例需重启生效”，不要冒称已经热更新。
 
@@ -68,7 +68,7 @@ DSH_TEST_ANCHOR='C:/Users/admin/AppData/Roaming/npm/node_modules/@deepseek-ai/ds
 PWSH_RUNTIME_REAL_PATH='C:/Program Files/PowerShell/7/pwsh.exe' npm test
 ```
 
-v3.2.4 在 DSH 0.2.2-rc.1 与真实 PowerShell 7 下：**176 tests / 167 pass / 0 fail / 9 skip**。新增 `tests/executor-022.test.mjs`（8 项全部通过），通过真实 Cordis 依赖守卫装载 effort-policy，并使用真实 SystemPrompt、ToolsService、native / PTC 执行器验证首轮、切档、SDK / 绑定、解锁、恢复、会话隔离、条件 admission 与守卫。该组使用可控测试 PTC runtime（不冒称真实上游模型验收）。0.2.1 旧呈现 API 专用用例在新引擎上仍按能力探测显式 skip；未设置 anchor / 真实 pwsh 路径时，对应集成用例也显式 skip，不能计入通过数。
+v3.3.0 在 DSH 0.3.0-rc.2 与真实 PowerShell 7 下，169 项通过、0 失败，17 项仅针对旧版接口的用例跳过。`tests/registry-030.test.mjs` 使用真实 Cordis、SystemPrompt、ToolsService、PTC 根注册表及受控程序运行时验证首轮、切档、SDK 绑定、权限、会话隔离和恢复，不代表真实上游模型验收。
 
 常规 PowerShell 选择/默认回退测试完全 mock，不要求卸载本机 PowerShell 7 或真的运行 5.1。真实绑定检查仅执行指定的 PowerShell 7 路径。Git Bash 真实转义测试创建临时目录并自行清理，不运行攻击命令或 WSL。真实 DSH 集成使用已安装引擎的 `SystemPrompt` / `ToolRuntime`，验证 delivery schema、gate `presentationMeta` 持久化形状、callId 配对恢复与 shell section 真实顺序；不改 `node_modules`。
 

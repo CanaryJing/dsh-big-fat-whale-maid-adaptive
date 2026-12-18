@@ -1,10 +1,19 @@
-# DS女仆长模式 · v3.2.4
+# DS女仆长模式 · v3.3.0
 
 DSH 的个人工程预设：**思考强度三档联动工具面（low 原生 / high PTC / max PTC+全量）、系统提示词要求中文思考并主动汇报进度与风险、常驻核心按需解锁、可靠环境简报、实时请求模型 ID、安全工作目录、PowerShell 7 优先绑定**，保留温柔严谨的蓝发蓝瞳鲸鱼娘女仆长风格。
 
 整个目录是一个 DSH bundle；自定义模块只使用 Node 内置模块及包内导入，不依赖 `dsh-wsl-workspace`。组合本身仍依赖 DSH 官方插件与服务，不是脱离 DSH 的独立运行时。
 
-## v3.2.4：恢复 DSH 0.2.2 的 PTC 三档联动（2026-11-13）
+## [v3.3.0 发行说明](./releases/v3.3.0.md)
+
+适用 **DSH ^0.3.0-rc.2**，已在 Windows Tauri 0.3.0-rc.2 验证。DSH 0.2.2 用户请保留 [v3.2.4](https://github.com/CanaryJing/dsh-big-fat-whale-maid-adaptive/releases/tag/v3.2.4)。
+
+- 使用官方根注册表和 PTC 绑定。low 暴露原生常驻工具，high 使用 PTC 按需解锁，max 使用 PTC 全量目录。宿主权限、守卫和会话限制仍生效。
+- 解锁恢复改为冷启动单遍读取，随后按调用与结果增量配对；会话回收时释放缓存。模型切换优先读当前模型，不反复回放历史。
+- Windows 首轮即可使用探测成功的 Git Bash 与 PowerShell；切换工作树后按会话当前目录执行，本地专用工具拒绝误用远程路径。
+- 恢复子代理模型选择与发现，支持新版文件检索、计划任务及文档工具组。
+
+## 历史版本 v3.2.4：恢复 DSH 0.2.2 的 PTC 三档联动（2026-11-13）
 
 [下载 v3.2.4](https://github.com/CanaryJing/dsh-big-fat-whale-maid-adaptive/releases/tag/v3.2.4) · [发行说明](./releases/v3.2.4.md)
 
@@ -116,16 +125,14 @@ v3 的做法：
 
 ## 安装 / 升级
 
-本版在 **DSH 0.2.2-rc.1** 实测，并声明 `engines.dsh: ">=0.2.2-rc.1 <0.3.0-0"`。0.2.1 及更早内核请继续使用 [v3.2.2](https://github.com/CanaryJing/dsh-big-fat-whale-maid-adaptive/releases/tag/v3.2.2)：旧内核没有 `list_agents` 的根插件实现，本版删除的那一行在那里是必需的。使用当前支持 bundle、prompt variable 与 section API 的 DSH；不再支持旧 `.agent-presets` 目录安装方式。
-
-> v3.2.4 已迁移到 0.2.2 执行器模型；high / max 恢复 PTC。安装后须重启对应宿主，运行中的旧模块不会因发布新版而自动替换。
+适用 **DSH ^0.3.0-rc.2**，已在 Windows Tauri 0.3.0-rc.2 验证。DSH 0.2.2 用户请保留 [v3.2.4](https://github.com/CanaryJing/dsh-big-fat-whale-maid-adaptive/releases/tag/v3.2.4)。
 
 ```bash
 # 从源码目录安装；请替换路径和实际 profile
  dsh plugin --profile web add "file:/absolute/path/to/big-fat-whale-maid-adaptive"
 
 # 或安装 GitHub Release 下载的 tgz
- dsh plugin --profile web add "https://github.com/CanaryJing/dsh-big-fat-whale-maid-adaptive/releases/download/v3.2.4/dsh-preset-big-fat-whale-maid-adaptive-3.2.4.tgz"
+ dsh plugin --profile web add "https://github.com/CanaryJing/dsh-big-fat-whale-maid-adaptive/releases/download/v3.3.0/dsh-preset-big-fat-whale-maid-adaptive-3.3.0.tgz"
 ```
 
 - 使用实际宿主对应的官方插件管理 CLI。Electron 的 `desktop` 档须用桌面版自带 CLI 管理。
@@ -147,7 +154,7 @@ DSH_TEST_ANCHOR='C:/Users/admin/AppData/Roaming/npm/node_modules/@deepseek-ai/ds
 PWSH_RUNTIME_REAL_PATH='C:/Program Files/PowerShell/7/pwsh.exe' npm test
 ```
 
-v3.2.4 在 DSH 0.2.2-rc.1 与真实 PowerShell 7 下：**176 tests / 167 pass / 0 fail / 9 skip**；9 个 skip 是仅面向旧 0.2.1 呈现 API 的测试，新增 8 个 0.2.2 执行器回归全部通过。覆盖首轮异步探测、每轮/重启/压缩环境上下文、切模、字面大括号路径、旧指令提示识别、shell 转义与失败阻断、PowerShell 7 选择及默认后端回退；v3.1 另覆盖明确问句/范围限制路由、多段 runtime 快照、交付文件格式/原生 cwd/视觉证据/ZIP 伪造、工具组作用域与 callId 配对恢复、空 `accepted` meta 的权威性、真实 DSH Tools 注册与 `tool-result.meta` 持久化、真实 `SystemPrompt` 的 shell section 顺序。没有真实 DSH 锚点时相关集成用例会显式 skip，不会伪装成已通过。
+v3.3.0 在 DSH 0.3.0-rc.2 与真实 PowerShell 7 下，169 项通过、0 失败，17 项仅针对旧版接口的用例跳过。`tests/registry-030.test.mjs` 使用真实 Cordis、SystemPrompt、ToolsService、PTC 根注册表及受控程序运行时验证首轮、切档、SDK 绑定、权限、会话隔离和恢复，不代表真实上游模型验收。
 
 ## 能力与边界
 
@@ -168,6 +175,8 @@ v3 的按需解锁是自研门控（`tool-gate.mjs`：常驻核心 + `dev_tool_s
 完整归属见 [CREDITS.md](./CREDITS.md)。
 
 ## 版本历史
+
+- **v3.3.0**：迁移 DSH 0.3 根注册表，优化长会话增量恢复与工作树跟随。
 
 - **v3.2.4**：恢复 0.2.2 的 PTC 三档联动，修复首轮/切档、下轮解锁、SDK/绑定快照与 low 档声明裁剪，新增真实 Cordis/执行器回归。详见 [发行说明](./releases/v3.2.4.md)。
 - **v3.2.3**：适配 DSH 0.2.2 —— `list_agents` 已并入 `@deepseek-ai/dsh-tool-subagent-control` 根插件，删除预设里失效的 `tool-subagent-list-agents` 行，修掉装载审计的 `never started`；新增插件名解析回归测试与 `engines.dsh` 声明。三档到执行器模型的迁移尚未完成。详见 [发行说明](./releases/v3.2.3.md)。

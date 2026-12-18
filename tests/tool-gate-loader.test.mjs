@@ -13,10 +13,11 @@ test('tool-gate mounts through real Cordis dependency guard and assembles a fres
   const { Context } = await load('@deepseek-ai/cordis')
   const { SystemPrompt } = await load('@deepseek-ai/dsh-system-prompt')
   const { ToolRuntime } = await load('@deepseek-ai/dsh-tools')
-  const nativeExecutor = await load('@deepseek-ai/dsh-tool-executor-native')
+  const nativeExecutor = await load('@deepseek-ai/dsh-tool-registry-native')
   const root = new Context()
   // Providers MUST be separate fibers, as in the production loader. Direct
   // constructors on root leak root dependency access and hide missing injects.
+  root.provide('sessionProjections', { register: async () => ({ stateOf: () => undefined }) })
   const promptProvider = root.plugin(SystemPrompt, { includeHarnessIdentity: false })
   const toolsProvider = root.plugin(ToolRuntime, {})
   // dsh 0.2.2's SystemPrompt.assemble selects a tool executor; production

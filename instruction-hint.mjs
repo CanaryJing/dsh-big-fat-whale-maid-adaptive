@@ -1,3 +1,4 @@
+import { sessionDirectory } from './session-directory.mjs'
 /**
  * instruction-hint — replace `dsh-agent-instructions`' full AGENTS.md/CLAUDE.md
  * injection with a minimal "these files exist" hint.
@@ -57,6 +58,7 @@ import { createEpochPromotion } from './compaction-epoch.mjs'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'instruction-hint'
+export const inject = ['workingDirectory', 'fs']
 
 /** Durable session event types that count as a promotion signal per mode. */
 const PROMOTE_EVENTS = {
@@ -226,7 +228,8 @@ export function apply(ctx, config) {
 
       const fs = ctx.get('fs')
       if (fs === undefined) return decision
-      const cwd = session.header.cwd ?? process.cwd()
+      const cwd = sessionDirectory(ctx, session)
+      if (!cwd) return decision
 
       const root = await findProjectRoot(fs, cwd, signal)
       const projectFiles = []

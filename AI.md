@@ -13,7 +13,11 @@
 
 `deferred-tools-compat.mjs` 在 bundle/profile 层挂载，不在 agent 预设子树。它从正在运行的引擎入口解析同一份 DeepSeek Messages 模块，校验 LLM runtime 身份，只装饰公开 `prepareCall` / `stream`；prepared stream 闭包保持原 connection snapshot。仅在投影后非空工具全部延迟时添加不可调用的传输锚点，保持真实工具的延迟标记与历史消息，不修改底座文件、原请求或全局 fetch。引用计数支持卸载/HMR 恢复。旧引擎无对应适配器时明确告警。测试 `tests/deferred-tools-compat.test.mjs`；0.2.2 的执行器迁移与新增回归见 `tests/executor-022.test.mjs`；旧 0.2.1 呈现 API 专用测试在新引擎上继续显式 skip。模拟 HTTP/SSE 或测试 PTC runtime 不代表真实上游验收。
 
-## v3.2.4 执行器适配
+## v3.3.0 根注册表适配
+
+`effort-registry.mjs` 接收宿主按 scope 投递的注册项，不能在根查询期间反向读取 ctx.tools。`ToolStep.capture` 早于 prompt 组装。解锁仅对之后捕获的绑定生效，历史只恢复配对的成功记录。新增测试 `tests/registry-030.test.mjs`。下方 0.2.2 接口只供历史参考。
+
+## v3.2.4 执行器适配（历史）
 
 `tool-executor-compat.mjs` 从正在运行的引擎入口解析官方 native / PTC 执行器，并校验 ToolsService 身份；每个 agent scope 使用一个稳定执行器。prompt variable 对齐当前档位与已 admission 的门控快照，SDK、run_code 绑定与嵌套执行共用该快照。下一轮解锁不污染宿主提前捕获的 admission，条件未满足、已移除、祖先限制与权限守卫仍有效。不要恢复共享 registry mask 来实现新版门控。`effort-policy.apply` 必须是不可构造的回调，Cordis 才会等待其异步初始化；新版初始化失败显式报错，不静默声称 PTC。
 

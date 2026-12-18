@@ -1,3 +1,4 @@
+import { sessionDirectory } from './session-directory.mjs'
 /**
  * wsl-bash — 零外部依赖的「bash 直达 WSL」工具（仅 Windows 宿主启用）。
  *
@@ -27,7 +28,7 @@ import { SHELL_ROUTING_SUMMARY } from './shell-policy.mjs'
 export const name = 'whale-maid-wsl-bash'
 
 /** 工具注册需要 tools；执行需要 subprocess。 */
-export const inject = ['tools', 'subprocess']
+export const inject = ['workingDirectory', 'tools', 'subprocess']
 
 const UNC_HOSTS = ['wsl.localhost', 'wsl$']
 const LXSS_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss'
@@ -237,7 +238,7 @@ export function apply(ctx, config) {
         const workdir =
           typeof args.workdir === 'string' && args.workdir.length > 0
             ? args.workdir
-            : exec?.agent?.session?.header?.cwd
+            : sessionDirectory(ctx, exec?.agent?.session)
         if (typeof workdir !== 'string' || workdir.length === 0) {
           throw new Error('wsl-bash: no workdir and no session cwd to resolve')
         }

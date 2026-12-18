@@ -129,10 +129,10 @@ test('real SystemPrompt assembly places shell routing after built-in host sectio
   const root = new Context()
   // The engine owns sections up to DEPLOYMENT_PERSONA_SUFFIX (10200). A mock
   // assertion on order=90 could not prove placement against these.
-  const prompt = new SystemPrompt(root, {
+  const prompt = new SystemPrompt(root, SystemPrompt.Config({
     includeHarnessIdentity: true,
     personaSuffix: 'HOST-RULE: deployment persona suffix must appear before shell routing.',
-  })
+  }))
   registerShellPolicy(root)
   root.systemPrompt.section({ name: 'host:late-rule', order: 10250, text: 'HOST-LATE-RULE: a late host section.' })
   const rendered = renderPrompt(await prompt.assemble({

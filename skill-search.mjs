@@ -1,3 +1,4 @@
+import { sessionDirectory } from './session-directory.mjs'
 /**
  * skill-search — on-demand skill discovery and loading, replacing
  * `dsh-tool-skill`'s full-catalog injection.
@@ -29,7 +30,7 @@
 export const name = 'skill-search'
 
 /** The agent, tools, and skills services must exist before these tools can register. */
-export const inject = ['agents', 'tools', 'skills']
+export const inject = ['workingDirectory', 'agents', 'tools', 'skills']
 
 const MAX_RESULTS = 20
 
@@ -67,7 +68,7 @@ export function apply(ctx) {
       try {
         const all = await ctx.skills.list({
           scope,
-          cwd: exec?.agent?.session?.header?.cwd,
+          cwd: sessionDirectory(ctx, exec?.agent?.session),
           signal: exec?.signal,
         })
         const matches = all.filter((skill) => {
@@ -105,7 +106,7 @@ export function apply(ctx) {
         if (agent === undefined) return { text: 'skill_load requires an agent context.' }
         const skill = await ctx.skills.get(args.name, {
           scope: agent,
-          cwd: agent.session.header.cwd,
+          cwd: sessionDirectory(ctx, agent.session),
           signal: exec?.signal,
         })
         if (skill === undefined) {

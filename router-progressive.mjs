@@ -1,3 +1,4 @@
+import { sessionDirectory } from './session-directory.mjs'
 /**
  * router-progressive — 任务模式路由 + 交付 gate（女仆长适配版 · 全量工具版）。
  *
@@ -20,7 +21,7 @@ import { describeEffort } from './effort-policy.mjs'
 import { runDeliveryCheck } from './delivery-check.mjs'
 
 export const name = 'whale-maid-router'
-export const inject = ['systemPrompt', 'tools']
+export const inject = ['workingDirectory', 'systemPrompt', 'tools']
 
 const ROUTER_VERSION = 'v3.2.0-maid-effort-bands'
 
@@ -123,7 +124,7 @@ export function apply(ctx, config) {
     name: 'delivery_check',
     description: 'Delivery gate: basic file + evidence checks only (regular non-empty file resolved from the session cwd; strict UTF-8 for text; signature/truncation for images/PDF; ZIP central-directory parts for docx/xlsx/pptx; local evidence files hashed; page/image reviewed is a human declaration). Outputs PASS/FAIL. All PASS before declaring completion; any FAIL must be fixed and re-run — no bypass. PASS does not prove semantics, visual quality, or full format validity.',
     parameters: {
-      file: { type: 'string', required: true, description: 'Deliverable file path (absolute, or relative to exec.agent.session.header.cwd; relative without a session cwd fails)' },
+      file: { type: 'string', required: true, description: 'Deliverable file path (absolute, or relative to the current session directory; relative without a session cwd fails)' },
       evidence: {
         type: 'object',
         // Parent requires this object; the array form below is reserved for
@@ -172,7 +173,7 @@ export function apply(ctx, config) {
       render: (_args, value) => [{ type: 'text', text: 'delivery_check: ' + (value.ok ? 'PASS (basic file and evidence checks only; no semantic/visual/full-format proof)' : 'FAIL') + '\n' + (value.checks || []).map((c) => '- ' + c.name + ': ' + (c.pass ? 'PASS' : 'FAIL') + ' — ' + c.detail).join('\n') }],
     },
     async execute(args, exec) {
-      return runDeliveryCheck(args, { cwd: exec?.agent?.session?.header?.cwd })
+      return runDeliveryCheck(args, { cwd: sessionDirectory(ctx, exec?.agent?.session) })
     },
   })
 }

@@ -547,3 +547,20 @@ test('per-session overrides let two sessions run different modes at once', async
   const backVisible = (await assemble(listeners, { session: maxSession }, catalog)).tools.map((tool) => tool.name)
   assert.ok(!backVisible.includes('office_open'))
 })
+test('cold history is read once; unrelated results do not rescan or cross session objects', async () => {
+  const catalog = ['read', 'office_open', GATE_TOOL]
+  const { ctx, listeners } = createHarness(catalog)
+  apply(ctx, {})
+  const changed = makeSession('same-id')
+  let reads = 0
+  changed.snapshotEvents = () => { reads++; return Array(50000).fill({ type: 'other' }) }
+  await assemble(listeners, {session: changed}, catalog)
+  const onEvent = listeners.get('session/event')
+  for (let i=0; i<200; i++) onEvent(changed, resultEvent('other'+i, ['office_open']))
+  assert.equal(reads, 1)
+  onEvent(changed, callEvent('good', {toolNames:['office_open']}))
+  onEvent(changed, resultEvent('good', ['office_open']))
+  assert.ok((await assemble(listeners, {session: changed}, catalog)).tools.some(t=>t.name==='office_open'))
+  assert.ok(!(await assemble(listeners, {session: makeSession('same-id')}, catalog)).tools.some(t=>t.name==='office_open'))
+  assert.equal(reads, 1)
+})

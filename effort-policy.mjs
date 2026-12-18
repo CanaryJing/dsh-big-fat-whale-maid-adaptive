@@ -18,6 +18,7 @@
  * 旧呈现 API 的兼容路径仍保留其历史 fail-open 行为。
  */
 
+import { mountEffortRegistry } from './effort-registry.mjs'
 import { loadExecutorFactory } from './tool-executor-compat.mjs'
 import { sessionEvents } from './router-core.mjs'
 import { alignToolGate, currentGateMode, GATE_TOOL, setGateMode } from './tool-gate.mjs'
@@ -126,6 +127,10 @@ export function resolveEffort(agent, ctx) {
     return { effort: env.trim(), source: 'env' }
   }
 
+  if (typeof agent?.model?.current === 'function') {
+    const selection = agent.model.current()
+    if (selection) return { effort: selection.reasoningEffort, source: 'model' }
+  }
   const fromSession = effortFromSession(agent?.session)
   if (fromSession !== undefined) return { effort: fromSession, source: 'session' }
 
@@ -219,7 +224,13 @@ export const apply = (ctx, config) => {
     }
   }
 
+  const registry = typeof ctx.tools.setRoot === 'function'
   function currentBand(agent) {
+    if (registry && !includeSubagents && (agent?.session?.header?.delegationDepth ?? 0) > 0) return 'low'
+    if (registry && !ctx.get('ptcRuntime')) {
+      warnOnce('effort-policy: no PTC runtime; using native tools')
+      return 'low'
+    }
     const resolved = resolveEffort(agent, ctx)
     if (resolved.effort !== undefined && !isKnownEffort(resolved.effort)) {
       warnOnce(`${name}: unknown reasoning effort ${JSON.stringify(resolved.effort)} → conservative band "low"`)
@@ -283,7 +294,8 @@ export const apply = (ctx, config) => {
 
   // system-prompt/assemble runs AFTER schemas and sections were captured.
   // Variable providers run BEFORE those snapshots, including on the first call.
-  ctx.effect(() => ctx.systemPrompt.variable('whale_maid_effort_preflight', (context) => {
+  if (registry) mountEffortRegistry(ctx, agent => BAND_BEHAVIOR[currentBand(agent)])
+  else ctx.effect(() => ctx.systemPrompt.variable('whale_maid_effort_preflight', (context) => {
     try {
       align(context?.agent, context?.toolSet)
     } catch (error) {

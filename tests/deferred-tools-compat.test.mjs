@@ -157,23 +157,18 @@ test('real DSH prepared pipeline and DeepSeek serializer: failing switch, patche
   }
   const assertOk = chunks => assert.equal(chunks.at(-1)?.reason?.kind, 'stop', JSON.stringify(chunks))
   try {
-    await t.test('unpatched reproduces exact all-deferred error at actual wire boundary', async () => {
-      const chunks = await collect(options)
-      assert.equal(chunks.at(-1)?.reason?.kind, 'error')
-      assert.match(JSON.stringify(chunks), /All tools cannot be deferred/)
-      assert.equal(wire.at(-1).tools[0].name, 'run_code')
-    })
-    dispose = installAdapterGuard(DeepSeekAdapter)
-    await t.test('patched prepared dispatch succeeds; deferred order and original frozen history unchanged', async () => {
+    await t.test('0.3.0 normal switch ships one usable run_code without a placeholder', async () => {
       assertOk(await collect(options))
       const body = wire.at(-1)
-      assert.equal(body.tools.length, 2)
-      assert.equal(body.tools[0].name, ANCHOR_NAME)
-      assert.equal(body.tools[0].defer_loading, undefined)
-      assert.equal(body.tools[1].name, 'run_code')
-      assert.equal(body.tools[1].defer_loading, true)
-      assert.equal(body.tools.some(tool => tool.name === 'read'), false)
-      assert.ok(body.messages.some(message => message.content.some(block => block.type === 'tool_addition')))
+      assert.deepEqual(body.tools.map(tool => tool.name), ['run_code'])
+      assert.notEqual(body.tools[0].defer_loading, true)
+      assert.equal(JSON.stringify(options), before)
+    })
+    dispose = installAdapterGuard(DeepSeekAdapter)
+    await t.test('guard does not change a normal 0.3.0 switch', async () => {
+      const expected = wire.at(-1)
+      assertOk(await collect(options))
+      assert.deepEqual(wire.at(-1), expected)
       assert.equal(JSON.stringify(options), before)
     })
     await t.test('cold/reconstructed tool history gets the same wire request without accumulating anchors', async () => {
